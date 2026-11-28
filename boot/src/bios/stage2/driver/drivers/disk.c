@@ -38,7 +38,7 @@ static void *read(blk_device *self, void *buf, uint64_t lba, uint32_t n) {
             dap.n    = now;
             dap.seg  = addr >> 4;
             dap.off  = addr & 0xF;
-            dap.lba  = lba;
+            dap.lba  = lba+self->start_lba;
         
             regs r; memset(&r, 0, sizeof(regs));
             r.eax = 0x4200;

@@ -13,6 +13,7 @@ typedef struct blk_device {
     uint8_t     disk_id;
     uint64_t    sectors;
     uint16_t    bps;
+    uint64_t    start_lba;
 
     void        *(*read)(struct blk_device *self, void *buf, uint64_t lba, uint32_t n);
 } blk_device;
