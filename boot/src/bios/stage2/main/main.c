@@ -72,6 +72,7 @@ void main(uint32_t bootdisk) {
     blk_dev->dev.parent     = NULL;
     blk_dev->dev.children   = NULL;
     blk_dev->dev.sibling    = NULL;
+    blk_dev->start_lba = 0;
 
     driver *blk_drv = driver_attach((device*)blk_dev, BLKDV_BLKDEVICE | BLKDV_READ);
     if (!blk_drv) { 
