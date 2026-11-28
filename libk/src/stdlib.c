@@ -20,8 +20,8 @@ void utoa(uint64_t i, int base, char *buf) {
 void itoa(int64_t i, char *buf) {
     if (i < 0) {
         *buf++ = '-';
-        utoa(-(uint32_t)i, 10, buf);
+        utoa(-(uint64_t)i, 10, buf);
     } else {
-        utoa((uint32_t)i, 10, buf);
+        utoa((uint64_t)i, 10, buf);
     }
 }
