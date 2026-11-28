@@ -87,5 +87,6 @@ void main(uint32_t bootdisk) {
     rsdp *acpi_ptr = find_rsdp();
     if (!acpi_ptr) { }
 
+    
     halt();
 }
