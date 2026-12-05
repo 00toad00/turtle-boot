@@ -6,5 +6,6 @@ bin
 .vscode
 .clangd
 compile_commands.json
+
 # Host tools
 bin
