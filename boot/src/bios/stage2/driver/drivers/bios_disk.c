@@ -4,18 +4,35 @@
 
 #include <driver/header/driver.h>
 #include <driver/header/blk_device.h>
-#include <driver/driver/disk.h>
+#include <driver/driver/bios_disk.h>
 
 #include <bios/bios_call.h>
 
 static driver drv;
 
-static int devices = 0;
-
 #define READBUFFER_SECTORS 8
 static uint8_t readbuffer[READBUFFER_SECTORS * 512] __attribute__((aligned(4096)));
-static disk_address_packet dap;
-static drive_params dp;
+
+static uint32_t lba_to_chs(uint64_t lba, uint32_t heads, uint32_t spt, uint32_t cyls) {
+    uint32_t chs = 0;
+    uint8_t *chs_p = (uint8_t*)&chs;
+
+    uint32_t c, h, s;
+    if (!heads || !spt || lba >= (uint64_t)cyls * heads * spt) {
+        c = 1023; h = 254; s = 63;
+    } else {
+        c = (uint32_t)(lba / (heads * spt));
+        h = (uint32_t)((lba / spt) % heads);
+        s = (uint32_t)(lba % spt) + 1;
+    }
+    if (c > 1023) { c = 1023; }
+
+    chs_p[0] = (uint8_t)h;
+    chs_p[1] = (uint8_t)((s & 0x3F) | ((c >> 2) & 0xC0));
+    chs_p[2] = (uint8_t)(c & 0xFF);
+
+    return chs;
+}
 
 static void *read(blk_device *self, void *buf, uint64_t lba, uint32_t n) {
     uint32_t addr = (uint32_t)&readbuffer[0];
@@ -27,37 +44,29 @@ static void *read(blk_device *self, void *buf, uint64_t lba, uint32_t n) {
     uint32_t now = 0;
 
     while (1) {
-        if (left == 0) { break; } 
+        if (left == 0) { break; }
         else if (left > sec) { now = sec; }
         else { now = left; }
 
+        memcpy(readbuffer, ptr, now*512);
+
         int errcount = 0;
+
         for (int i = 0; i < 3; i++) {
-            dap.size = 16;
-            dap.zero = 0;
-            dap.n    = now;
-            dap.seg  = addr >> 4;
-            dap.off  = addr & 0xF;
-            dap.lba  = lba+self->start_lba;
-        
             regs r; memset(&r, 0, sizeof(regs));
-            r.eax = 0x4200;
-            r.edx = (uint32_t)self->disk_id;
-            r.ds  = (uint32_t)&dap >> 4;
-            r.esi = (uint32_t)&dap & 0xF;
-            bios_call(0x13, &r);
-            if (r.eflags & 1) { errcount++; }
-            else { break; }
+            r.eax = 0x02 << 8 | (uint8_t)now;
+            r.ecx = (uint8_t)self->c << 8;
+            r.edx = (uint8_t)self->h << 8 | self->disk_id;
+            r.es  = (uint32_t)&readbuffer[0] >> 4;
+            r.ebx = (uint32_t)&readbuffer[0] & 0xF;
         }
+
         if (errcount == 3) { return NULL; }
 
-        memcpy(ptr, readbuffer, now*512);
         ptr += now*512;
         left -= now;
         lba += now;
     }
-
-    return buf;
 }
 
 static int probe(device *dev) {
@@ -70,25 +79,23 @@ static int probe(device *dev) {
     r.ebx = 0x55AA;
     r.edx = blk_dev->disk_id;
     bios_call(0x13, &r);
+    if (!(r.eflags & 1) && (r.ebx & 0xFFFF) == 0xAA55 && (r.ecx & 1)) { return 0; }
 
-    if (r.eflags & 1) { return 0; }
-    if ((r.ebx & 0xFFFF) != 0xAA55) { return 0; }
-    if (!(r.ecx & 1)) { return 0; }
-
-    memset(&dp, 0, sizeof(dp));
-    dp.size = sizeof(dp);
     memset(&r, 0, sizeof(regs));
-    r.eax   = 0x4800;
-    r.edx   = blk_dev->disk_id;
-    r.ds    = (uint32_t)&dp >> 4;
-    r.esi   = (uint32_t)&dp & 0xF;
+    r.eax = 0x0800;
+    r.edx = blk_dev->disk_id;
+    r.es  = 0;
+    r.edi = 0;
     bios_call(0x13, &r);
-
     if (r.eflags & 1) { return 0; }
-    if (dp.sector_size == 0) { return 0; }
+    if ((r.ecx & 0x3F) == 0) { return 0; }
 
-    blk_dev->sectors = dp.sectors;
-    blk_dev->bps = dp.sector_size;
+    blk_dev->h  = ((r.edx >> 8) & 0xFF) + 1;
+    blk_dev->s  = r.ecx & 0x3F;
+    blk_dev->c  = (((r.ecx & 0xC0) << 2) | ((r.ecx >> 8) & 0xFF)) + 1;
+
+    blk_dev->sectors    = (uint64_t)blk_dev->c * blk_dev->h * blk_dev->s;
+    blk_dev->bps        = 512;
 
     blk_dev->dev.capabilities = BLKDV_BLKDEVICE | BLKDV_READ;
     return blk_dev->dev.capabilities;
@@ -97,9 +104,6 @@ static int probe(device *dev) {
 static void register_device(device *dev) {
     blk_device *blk_dev = (blk_device*)dev;
 
-    blk_dev->read = read;
-
-    snprintf(blk_dev->dev.name, 32, "disk%u", devices++);
     blk_dev->dev.drv = &drv;
 }
 
