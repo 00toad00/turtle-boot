@@ -212,7 +212,7 @@ static void register_device(device *dev) {
 }
 
 static driver drv = {
-    .name               = "BISO VIDEO DRIVER",
+    .name               = "BIOS VIDEO DRIVER",
     .probe              = probe,
     .register_device    = register_device
 };
