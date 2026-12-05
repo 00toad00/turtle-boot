@@ -1,4 +1,4 @@
-# turtle-kernel build
+# turtle-boot build
 #
 #   make            build everything (stage 1, stage 2, libk)
 #   make disk       build the bootable image build/disk.img
