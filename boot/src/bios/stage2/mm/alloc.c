@@ -63,55 +63,78 @@ void free_page(void *ptr, int count) {
         bit_clr(&map, k);
 }
 
+#define MALLOC_USED  0xA110C8EDu
+#define MALLOC_FREE  0xF4EEB10Cu
+#define HDR          sizeof(malloc_entry)
+#define MIN_SPLIT    16                     // smallest leftover worth splitting off
+
+static char *heap_start, *heap_end;
+
 void malloc_init(uint32_t pages) {
-    mptr = (malloc_entry*)alloc_page(pages);
+    mptr = (malloc_entry *)alloc_page(pages);
+    if (!mptr) { malloc_pages = 0; return; }
+
     malloc_pages = pages;
-    malloc_entry *tail = mptr + 1;
-    mptr->prev = NULL;  mptr->next = tail;  mptr->size = 0;
-    tail->prev = mptr;  tail->next = NULL;  tail->size = 0;
+    heap_start   = (char *)mptr;
+    heap_end     = heap_start + pages * map.page_size;
+
+    mptr->prev  = NULL;
+    mptr->next  = NULL;
+    mptr->size  = pages * map.page_size - HDR;
+    mptr->magic = MALLOC_FREE;
 }
 
 void *malloc(size_t n) {
-    if (n == 0) return NULL;
-    n = (n + 15) & ~(size_t)15;                     
+    if (!mptr || n == 0 || n > SIZE_MAX - 15) { return NULL; }
+    n = (n + 15) & ~(size_t)15;
 
-    malloc_entry *ptr = mptr;
-    while (ptr->next) { ptr = ptr->next; }
+    for (malloc_entry *b = mptr; b; b = b->next) {
+        if (b->magic != MALLOC_FREE || b->size < n) { continue; }
 
-    char *data = (char *)(ptr + 1);
-    malloc_entry *tail = (malloc_entry *)(data + n); 
+        // Split if the leftover can hold a header plus a useful payload
+        if (b->size >= n + HDR + MIN_SPLIT) {
+            malloc_entry *rest = (malloc_entry *)((char *)(b + 1) + n);
+            rest->prev  = b;
+            rest->next  = b->next;
+            rest->size  = b->size - n - HDR;
+            rest->magic = MALLOC_FREE;
+            if (b->next) { b->next->prev = rest; }
+            b->next = rest;
+            b->size = n;
+        }
 
-    tail->prev = ptr;
-    tail->next = NULL;
-    tail->size = 0;
-
-    ptr->size = (uint32_t)n;
-    ptr->next = tail;
-    return data;
+        b->magic = MALLOC_USED;
+        return b + 1;
+    }
+    return NULL;                            // out of heap
 }
 
 void *calloc(size_t num, size_t size) {
-    size_t n = num*size;
-    n = (n + 15) & ~(size_t)15;
-    void *ptr = malloc(n);
-    if (ptr) { memset(ptr, 0, n); }
-    return (ptr);
+    if (size && num > SIZE_MAX / size) { return NULL; }   // overflow
+    size_t n = num * size;
+    void *p = malloc(n);
+    if (p) { memset(p, 0, n); }
+    return p;
+}
+
+// Absorb b->next into b (both must be free)
+static void merge_next(malloc_entry *b) {
+    malloc_entry *n = b->next;
+    b->size += HDR + n->size;
+    b->next  = n->next;
+    if (n->next) { n->next->prev = b; }
+    n->magic = 0;                           // stale header, make it unrecognisable
 }
 
 void free(void *p) {
     if (!p) { return; }
-    malloc_entry *ptr = mptr;
-    malloc_entry *e = (malloc_entry*)p - 1;
-    while (ptr->next) {
-        if (ptr->next == e) { break; }
-        ptr = ptr->next;
-    }
-    if (ptr->next == NULL) { return; }
+    malloc_entry *b = (malloc_entry *)p - 1;
 
-    // ptr - p - next
-    malloc_entry *pnext = (malloc_entry*)e;
-    pnext = pnext->next; 
-    
-    ptr->next = pnext;
-    if (pnext) { pnext->prev = ptr; }
+    // Reject pointers outside the heap, double frees and garbage
+    if ((char *)b < heap_start || (char *)p >= heap_end) { return; }
+    if (b->magic != MALLOC_USED) { return; }
+
+    b->magic = MALLOC_FREE;
+    if (b->next && b->next->magic == MALLOC_FREE) { merge_next(b); }
+    if (b->prev && b->prev->magic == MALLOC_FREE) { merge_next(b->prev); }
 }

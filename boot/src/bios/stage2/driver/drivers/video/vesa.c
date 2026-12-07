@@ -4,9 +4,10 @@
 
 #include <driver/header/driver.h>
 #include <driver/header/fb_device.h>
-#include <driver/driver/vesa.h>
+#include <driver/driver/video/vesa.h>
 
 #include <bios/bios_call.h>
+#include <x86/io.h>
 
 static driver drv;
 
@@ -206,6 +207,9 @@ static int probe(device *dev) {
 
 static void register_device(device *dev) {
     fb_device *s_dev = (fb_device*)dev;
+
+    outb(0x3D4, 0x0A);
+    outb(0x3D5, 0x20);
 
     snprintf(s_dev->dev.name, 32, "screen%u", devices++);
     s_dev->dev.drv = &drv;

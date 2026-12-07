@@ -1,4 +1,4 @@
-.section .text
+.section .low.text,   "ax"
 
 .global bios_call
 
@@ -82,6 +82,7 @@ bios_call:
 2:
     SET_SEGMENT $0x00
     movl    $0x7C00, %esp
+    
     sti
 
     //  Load input registers from bounce buffer (DS=0 here)
@@ -149,23 +150,20 @@ bios_call:
     popl    %ebp
     ret
 
-.section .data
+.section .low.data,   "aw"
 
 .balign 4
-esp_save:   .long 0
-regs_buf:   .skip R_SIZE
+esp_save: .long 0
+regs_buf: .skip R_SIZE
 
-/*
-struct regs {
-    uint32_t eax;       //  0
-    uint32_t ebx;       //  4
-    uint32_t ecx;       //  8
-    uint32_t edx;       // 12
-    uint32_t esi;       // 16
-    uint32_t edi;       // 20
-    uint32_t ebp;       // 24
-    uint16_t ds;        // 28
-    uint16_t es;        // 30
-    uint32_t eflags;    // 32  (output only)
-} __attribute__((packed));
-*/
+saved_idtr: 
+    .word 0
+    .long 0
+
+int_enable: .byte 0
+
+.section .low.rodata, "a"
+
+rm_idtr:     
+    .word 0x3FF
+    .long 0 

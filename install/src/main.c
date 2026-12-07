@@ -24,17 +24,22 @@
 // Keep stage 2 well below that so it never overlaps the stack.
 #define STAGE2_MAX_SECTORS ((0x80000 - 0x8000) / SECTOR_SIZE)
 
-// 1 MiB is reserved for stage 2; the ESP follows, 1 MiB aligned, and takes
-// the rest of the disk (up to what a 32-bit MBR entry can describe).
+// 1 MiB is reserved for stage 2; the ESP follows, 1 MiB aligned. By default it
+// takes the rest of the disk (up to what a 32-bit MBR entry can describe),
+// or --esp-size MiB if given.
 #define ESP_LBA (STAGE2_LBA + 2048)
 _Static_assert(STAGE2_LBA + STAGE2_MAX_SECTORS <= ESP_LBA, "stage 2 would overlap the ESP");
 
+#define MIB             (1024ULL * 1024ULL)
+#define SECTORS_PER_MIB (MIB / SECTOR_SIZE)
+
 static void usage(void) {
     fprintf(stderr,
-        "usage: turtle-install --dev <device|image> [--mbr] [--yes]\n"
-        "  --dev <path>  block device (e.g. /dev/sdX) or disk image file\n"
-        "  --mbr         use an MBR partition table (default)\n"
-        "  --yes         do not ask for confirmation\n"
+        "usage: turtle-install --dev <device|image> [--mbr] [--esp-size <MiB>] [--yes]\n"
+        "  --dev <path>       block device (e.g. /dev/sdX) or disk image file\n"
+        "  --mbr              use an MBR partition table (default)\n"
+        "  --esp-size <MiB>   size of the ESP (default: rest of the disk)\n"
+        "  --yes              do not ask for confirmation\n"
         "Run from the repository root after `make`.\n");
 }
 
@@ -53,7 +58,7 @@ static int confirm(const char *dev, uint64_t bytes) {
     printf("This will overwrite the partition table and format an ESP on\n"
            "  %s (%.1f MiB)\n"
            "All data on it will be lost. Type 'yes' to continue: ",
-           dev, (double)bytes / (1024.0 * 1024.0));
+           dev, (double)bytes / (double)MIB);
     fflush(stdout);
 
     char line[16];
@@ -80,6 +85,23 @@ int main(int argc, char **argv) {
                 return 1;
             }
             cfg.dev = argv[++i];
+        } else if (!strcmp(argv[i], "--esp-size")) {
+            if (cfg.esp_mib_set) {
+                fprintf(stderr, "%s may be used only one time\n", argv[i]);
+                return 1;
+            }
+            if (i + 1 >= argc) {
+                fprintf(stderr, "%s needs a size in MiB e.g. 512\n", argv[i]);
+                return 1;
+            }
+            char *end;
+            errno = 0;
+            unsigned long long v = strtoull(argv[++i], &end, 10);
+            if (errno || end == argv[i] || *end || v == 0) {
+                fprintf(stderr, "invalid ESP size: %s\n", argv[i]);
+                return 1;
+            }
+            cfg.esp_mib = v; cfg.esp_mib_set = true;
         } else if (!strcmp(argv[i], "--yes") || !strcmp(argv[i], "-y")) {
             cfg.yes = true;
         } else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
@@ -178,8 +200,29 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    uint64_t esp_sectors = dev_bytes / SECTOR_SIZE - ESP_LBA;
-    if (esp_sectors > UINT32_MAX - ESP_LBA) esp_sectors = UINT32_MAX - ESP_LBA;
+    // Space available for the ESP: everything after ESP_LBA, limited to what
+    // a 32-bit MBR entry can describe
+    uint64_t avail = dev_bytes / SECTOR_SIZE - ESP_LBA;
+    if (avail > UINT32_MAX - ESP_LBA) avail = UINT32_MAX - ESP_LBA;
+
+    uint64_t esp_sectors = avail;
+    if (cfg.esp_mib_set) {
+        esp_sectors = cfg.esp_mib * SECTORS_PER_MIB;
+        if (cfg.esp_mib > avail / SECTORS_PER_MIB) {
+            fprintf(stderr, "ESP of %llu MiB does not fit on %s, at most %llu MiB available\n",
+                    (unsigned long long)cfg.esp_mib, cfg.dev,
+                    (unsigned long long)(avail / SECTORS_PER_MIB));
+            close(fd);
+            return 1;
+        }
+        if (esp_sectors < FAT32_MIN_SECTORS) {
+            fprintf(stderr, "ESP of %llu MiB is too small for FAT32, need at least %llu MiB\n",
+                    (unsigned long long)cfg.esp_mib,
+                    (unsigned long long)((FAT32_MIN_SECTORS + SECTORS_PER_MIB - 1) / SECTORS_PER_MIB));
+            close(fd);
+            return 1;
+        }
+    }
 
     if (!cfg.yes && !confirm(cfg.dev, dev_bytes)) {
         fprintf(stderr, "Aborted, nothing was written.\n");
@@ -255,9 +298,16 @@ int main(int argc, char **argv) {
     free(s2);
     free(s2_check);
 
+    uint64_t free_sectors = dev_bytes / SECTOR_SIZE - ESP_LBA - esp_sectors;
+
     printf("Installed to %s: stage 2 = %lld sectors at LBA %d, "
            "ESP (FAT32) = %.1f MiB at LBA %d\n",
            cfg.dev, (long long)s2_sectors, STAGE2_LBA,
-           (double)esp_sectors * SECTOR_SIZE / (1024.0 * 1024.0), ESP_LBA);
+           (double)esp_sectors * SECTOR_SIZE / (double)MIB, ESP_LBA);
+    if (free_sectors >= SECTORS_PER_MIB) {
+        printf("%.1f MiB left unpartitioned after the ESP, starting at LBA %llu\n",
+               (double)free_sectors * SECTOR_SIZE / (double)MIB,
+               (unsigned long long)(ESP_LBA + esp_sectors));
+    }
     return 0;
 }

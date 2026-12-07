@@ -21,6 +21,10 @@
 #include <driver/header/blk_device.h>
 #include <driver/header/fb_device.h>
 #include <driver/header/con_device.h>
+#include <driver/header/fs_device.h>
+
+//  FS
+#include <fs/vfs.h>
 
 void main(uint32_t bootdisk) {
     //      Memory Management       //
@@ -37,56 +41,71 @@ void main(uint32_t bootdisk) {
     alloc_init(&map, entry);
     malloc_init(2048);
 
-    //      Graphics initialization     //
+    //      Device init     //
+    device *root_dev = device_root();
 
-    //  Framebuffer device/driver init
     fb_device *fb_dev = (fb_device*)calloc(1, sizeof(fb_device));
     fb_dev->dev.type = DEV_FB;
-    fb_dev->dev.parent      = NULL; 
-    fb_dev->dev.children    = NULL;
-    fb_dev->dev.sibling     = NULL;
+    device_add_child(root_dev, (device*)fb_dev);
 
-    driver *fb_drv = driver_attach((device*)fb_dev, FBDV_FBDEVICE | FBDV_VGA);
-    if (!fb_drv) { halt(); }
-
-    //   Console device/driver init
+    if (!driver_attach((device*)fb_dev, FBDV_FBDEVICE | FBDV_VGA)) { 
+        device_remove_child((device*)fb_dev);
+        halt(); 
+    }
 
     con_device *con_dev = (con_device*)calloc(1, sizeof(con_device));
     con_dev->dev.type = DEV_CON;
-    con_dev->dev.parent      = (device*)fb_dev;
-    con_dev->dev.children    = NULL;
-    con_dev->dev.sibling     = NULL;
+    device_add_child((device*)fb_dev, (device*)con_dev);
 
-    driver *con_drv = driver_attach((device*)con_dev, CONDV_CONDEVICE);
-    if (!con_drv) { halt(); }
-    else {
-        con_dev->printf(con_dev, "Device [%s] Type [%s] initialized\n", fb_dev->dev.name, dev_type_name(fb_dev->dev.type));
-        con_dev->printf(con_dev, "Device [%s] Type [%s] initialized\n", con_dev->dev.name, dev_type_name(con_dev->dev.type));
+    if (!driver_attach((device*)con_dev, CONDV_CONDEVICE)) { 
+        device_remove_child((device*)con_dev);
+        halt(); 
     }
-
-    //      Disk device/driver init     //
 
     blk_device *blk_dev = (blk_device*)calloc(1, sizeof(blk_device));
     blk_dev->dev.type = DEV_BLK;
     blk_dev->disk_id = bootdisk;
-    blk_dev->dev.parent     = NULL;
-    blk_dev->dev.children   = NULL;
-    blk_dev->dev.sibling    = NULL;
     blk_dev->start_lba = 0;
+    device_add_child(root_dev, (device*)blk_dev);
 
-    driver *blk_drv = driver_attach((device*)blk_dev, BLKDV_BLKDEVICE | BLKDV_READ);
-    if (!blk_drv) { 
-        con_dev->printf(con_dev, "No capable disk driver located!\n Halting execution"); 
+    if (!driver_attach((device*)blk_dev, BLKDV_BLKDEVICE | BLKDV_READ)) { 
+        con_dev->printf(con_dev, "No capable disk driver located!\n Halting execution");
+        device_remove_child((device*)blk_dev); 
         halt(); 
     } else {
         con_dev->printf(con_dev, "Device [%s] Type [%s] initialized\n", blk_dev->dev.name, dev_type_name(blk_dev->dev.type));
     }
 
+    uint64_t esp = vfs_find_esp(blk_dev);
+    if (!esp) {
+        con_dev->printf(con_dev, "Efi system partition not found! Halting execution");
+        halt();
+    }
+
+    blk_device *esp_dev = (blk_device*)calloc(1, sizeof(blk_device));
+    memcpy(esp_dev, blk_dev, sizeof(blk_device));
+    esp_dev->start_lba = esp;
+    device_add_child((device*)blk_dev, (device*)esp_dev);
+
+    fs_device *fs_dev = (fs_device*)calloc(1, sizeof(fs_device));
+    fs_dev->dev.type = DEV_FS;
+    device_add_child((device*)esp_dev, (device*)fs_dev);
+
+    if (!driver_attach((device*)fs_dev, FSDV_FSDEVICE | FSDV_ROOT)) {
+        con_dev->printf(con_dev, "No capable fs driver located! Halting execution"); 
+        device_remove_child((device*)fs_dev);
+        halt();        
+    }
+
+    uint8_t m[512];
+    esp_dev->read(esp_dev, m, 0, 1);
+
+    for (int i = 0; i < 512; i++) { con_dev->printf(con_dev, "%x ", m[i]); }
+
     //      ACPI        //
 
     rsdp *acpi_ptr = find_rsdp();
-    if (!acpi_ptr) { }
-
+    (void)acpi_ptr;
     
     halt();
 }

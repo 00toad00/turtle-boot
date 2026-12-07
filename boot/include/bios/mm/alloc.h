@@ -14,11 +14,11 @@ typedef struct {
     uint8_t     *map;
 } alloc_map;
 
-typedef struct {
-    void        *prev;
-    void        *next;
-    uint32_t    size;
-    uint32_t    reserved;
+typedef struct malloc_entry {
+    struct malloc_entry *prev;
+    struct malloc_entry *next;
+    uint32_t            size;
+    uint32_t            magic;
 } malloc_entry;
 
 extern alloc_map map;

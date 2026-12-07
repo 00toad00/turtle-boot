@@ -174,7 +174,7 @@ $(BUILD)/%.o: %.s Makefile
 #    Note: the installer reads build/stage-{1,2}.bin, so BUILD must be "build".
 # --------------------------------------------------------------------------
 IMG          := $(BUILD)/disk.img
-IMG_SIZE_MB  ?= 64
+IMG_SIZE_MB  ?= 256
 QEMU         ?= qemu-system-x86_64
 QEMUFLAGS    ?= -no-reboot -d int,cpu_reset -D $(BUILD)/qemu.log -m 4G
 

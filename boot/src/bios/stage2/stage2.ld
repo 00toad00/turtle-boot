@@ -5,6 +5,16 @@ SECTIONS {
     . = 0x8000;
     .magic  : { LONG(0xB00710AD) }
     .entry  : { KEEP(*(.text.entry)) }
+
+    .low : {
+        __low_start = .;
+        *(.low.text .low.text.*)
+        *(.low.data .low.data.*)
+        *(.low.rodata .low.rodata.*)
+        __low_end = .;
+    }
+    ASSERT(__low_end <= 0x10000, "real-mode code/data must stay below 64 KiB")
+
     .text   : { *(.text .text.*) }
     .data   : { *(.data .data.*) }
     .rodata : { *(.rodata .rodata.*) }
