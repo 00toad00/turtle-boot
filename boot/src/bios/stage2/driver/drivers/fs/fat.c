@@ -12,7 +12,7 @@
 static driver drv;
 
 static int get_clusters(fs_device *self, uint32_t c) {
-    fat_dev_priv *priv = self->dev.priv;
+    fat_filesystem *priv = self->dev.priv;
 
     uint32_t cluster = c;
 
@@ -39,7 +39,7 @@ static void *load_chain(fs_device *self, void *buf, uint32_t c) {
     if (!self) { return NULL; }
     blk_device *blk = (blk_device*)self->dev.parent;
     if (!blk) { return NULL; }
-    fat_dev_priv *priv = self->dev.priv;
+    fat_filesystem *priv = self->dev.priv;
     if (!priv) { return NULL; }
 
     uint32_t cluster = c;
@@ -71,7 +71,7 @@ static void *load_chain(fs_device *self, void *buf, uint32_t c) {
 static vfs_node *root(fs_device *self) {
     vfs_node *node = (vfs_node*)malloc(sizeof(vfs_node));
     if (!node) { return NULL; }
-    fat_dev_priv *priv = self->dev.priv;
+    fat_filesystem *priv = self->dev.priv;
 
     int clusters = get_clusters(self, priv->bpb->root_cluster);
     if (clusters < 0) { free(node); return NULL; }
@@ -103,7 +103,7 @@ static int readfile(vfs_node *node, void *buf, size_t n) {
     if (!fs) { return 0; }
     blk_device *blk = (blk_device*)fs->dev.parent;
     if (!blk) { return 0; }
-    fat_node_priv *priv = (fat_node_priv*)node->priv;
+    fat_filesystem *priv = (fat_node_priv*)node->priv;
     if (!priv) { return 0; }
 
     return 0;
@@ -154,7 +154,7 @@ static void register_device(device *dev) {
     fs_device *fs_dev = (fs_device*)dev;
     blk_device *blk_dev = (blk_device*)(dev->parent);
 
-    fat_dev_priv *priv = (fat_dev_priv*)malloc(sizeof(fat_dev_priv));
+    fat_filesystem *priv = (fat_filesystem*)malloc(sizeof(fat_filesystem));
     if (!priv) { return; }
     dev->priv = priv;
 
