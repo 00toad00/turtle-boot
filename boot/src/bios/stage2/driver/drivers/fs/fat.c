@@ -103,7 +103,7 @@ static int readfile(vfs_node *node, void *buf, size_t n) {
     if (!fs) { return 0; }
     blk_device *blk = (blk_device*)fs->dev.parent;
     if (!blk) { return 0; }
-    fat_filesystem *priv = (fat_node_priv*)node->priv;
+    fat_filesystem *priv = (fat_filesystem*)node->priv;
     if (!priv) { return 0; }
 
     return 0;
