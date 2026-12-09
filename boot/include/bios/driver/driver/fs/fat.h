@@ -88,7 +88,7 @@ typedef struct {
     fat             *fat;
     fat             *fat2;
     vfs_node        *root;
-} fat_dev_priv;
+} fat_filesystem;
 
 typedef struct {
     uint32_t cluster;
