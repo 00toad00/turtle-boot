@@ -88,7 +88,11 @@ typedef struct {
     fat             *fat;
     fat             *fat2;
     vfs_node        *root;
+<<<<<<< HEAD
 } fat_filesystem;
+=======
+} fat_device;
+>>>>>>> f42887e (no time to save everything seperately)
 
 typedef struct {
     uint32_t cluster;
@@ -96,4 +100,8 @@ typedef struct {
     uint32_t dir_cluster;
     uint32_t dir_index;
     uint8_t  attr;
+<<<<<<< HEAD
 } fat_node_priv;
+=======
+} fat_node_priv;
+>>>>>>> f42887e (no time to save everything seperately)

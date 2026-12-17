@@ -30,7 +30,7 @@ CFLAGS       += $(ARCH_CFLAGS) -std=gnu11 -Wall -Wextra \
                 -fno-asynchronous-unwind-tables -fno-unwind-tables \
 				-fno-delete-null-pointer-checks --param=min-pagesize=0
 ASFLAGS      += -m32
-CPPFLAGS     +=
+CPPFLAGS     += -DUACPI_BAREBONES_MODE
 DEPFLAGS      = -MMD -MP -MF $(@:.o=.d) -MT $@
 LDFLAGS      += -m elf_i386 -nostdlib
 ARFLAGS      := rcs

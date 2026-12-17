@@ -15,6 +15,10 @@
 //  ACPI
 #include <acpi/rsdp.h>
 #include <acpi/xsdp.h>
+#include <uacpi/kernel_api.h>
+#include <uacpi/tables.h>
+#include <uacpi/uacpi.h>
+#include <uacpi/acpi.h>
 
 //  Driver
 #include <driver/header/driver.h>
@@ -41,6 +45,20 @@ void main(uint32_t bootdisk) {
     alloc_init(&map, entry);
     malloc_init(2048);
 
+<<<<<<< HEAD
+=======
+    //      ACPI        //
+
+    rsdp *acpi_ptr = find_rsdp();
+    (void)acpi_ptr;
+    info.rsdp = acpi_ptr;
+
+    static uint8_t uacpi_buf[4096];
+    uacpi_setup_early_table_access(uacpi_buf, sizeof(uacpi_buf));
+    uacpi_table mcfg;
+    uacpi_table_find_by_signature("MCFG", &mcfg);
+
+>>>>>>> f42887e (no time to save everything seperately)
     //      Device init     //
     device *root_dev = device_root();
 
@@ -62,6 +80,11 @@ void main(uint32_t bootdisk) {
         halt(); 
     }
 
+<<<<<<< HEAD
+=======
+    info.con = con_dev;
+
+>>>>>>> f42887e (no time to save everything seperately)
     blk_device *blk_dev = (blk_device*)calloc(1, sizeof(blk_device));
     blk_dev->dev.type = DEV_BLK;
     blk_dev->disk_id = bootdisk;
@@ -72,8 +95,6 @@ void main(uint32_t bootdisk) {
         con_dev->printf(con_dev, "No capable disk driver located!\n Halting execution");
         device_remove_child((device*)blk_dev); 
         halt(); 
-    } else {
-        con_dev->printf(con_dev, "Device [%s] Type [%s] initialized\n", blk_dev->dev.name, dev_type_name(blk_dev->dev.type));
     }
 
     uint64_t esp = vfs_find_esp(blk_dev);
@@ -81,6 +102,7 @@ void main(uint32_t bootdisk) {
         con_dev->printf(con_dev, "Efi system partition not found! Halting execution");
         halt();
     }
+<<<<<<< HEAD
 
     blk_device *esp_dev = (blk_device*)calloc(1, sizeof(blk_device));
     memcpy(esp_dev, blk_dev, sizeof(blk_device));
@@ -106,6 +128,26 @@ void main(uint32_t bootdisk) {
 
     rsdp *acpi_ptr = find_rsdp();
     (void)acpi_ptr;
+=======
+
+    blk_device *esp_dev = (blk_device*)calloc(1, sizeof(blk_device));
+    memcpy(esp_dev, blk_dev, sizeof(blk_device));
+    esp_dev->start_lba = esp;
+    device_add_child((device*)blk_dev, (device*)esp_dev);
+
+    fs_device *fs_dev = (fs_device*)calloc(1, sizeof(fs_device));
+    fs_dev->dev.type = DEV_FS;
+    device_add_child((device*)esp_dev, (device*)fs_dev);
+
+    if (!driver_attach((device*)fs_dev, FSDV_FSDEVICE | FSDV_ROOT | FSDV_FREE_NODE | FSDV_LOOKUP | FSDV_READFILE)) {
+        con_dev->printf(con_dev, "No capable fs driver located! Halting execution"); 
+        device_remove_child((device*)fs_dev);
+        halt();        
+    }
+    vfs_node *root = fs_dev->ops.root(fs_dev);
+
+    
+>>>>>>> f42887e (no time to save everything seperately)
     
     halt();
 }
